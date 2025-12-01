@@ -376,12 +376,11 @@ export function LandingPage({ onNavigate }: { onNavigate: (page: string) => void
                   stiffness: 100
                 }}
                 whileHover={{ 
-                  scale: 1.03,
-                  y: -8,
-                  transition: { type: "spring", stiffness: 400, damping: 30 }
+                  scale: 1.05,
+                  y: -10,
+                  rotateY: 5
                 }}
-                layout="position"
-                style={{ transformStyle: 'preserve-3d', willChange: 'transform' }}
+                style={{ transformStyle: 'preserve-3d' }}
               >
                 {/* Gradient Background */}
                 <motion.div
@@ -686,5 +685,3 @@ export function LandingPage({ onNavigate }: { onNavigate: (page: string) => void
     </div>
   );
 }
-
-export default LandingPage;

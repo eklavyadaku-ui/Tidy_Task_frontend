@@ -1,26 +1,16 @@
-import { useState, useEffect, lazy, Suspense } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Navbar } from "./components/Navbar";
 import { Footer } from "./components/Footer";
-
-// ✅ OPTIMIZED: Lazy load pages for better initial load time (using named exports)
-const LandingPage = lazy(() => import("./components/pages/LandingPage").then(m => ({ default: m.LandingPage })));
-const FeaturesPage = lazy(() => import("./components/pages/FeaturesPage").then(m => ({ default: m.FeaturesPage })));
-const AboutPage = lazy(() => import("./components/pages/AboutPage").then(m => ({ default: m.AboutPage })));
-const ContactPage = lazy(() => import("./components/pages/ContactPage").then(m => ({ default: m.ContactPage })));
-const DashboardPage = lazy(() => import("./components/pages/DashboardPage").then(m => ({ default: m.DashboardPage })));
+import { LandingPage } from "./components/pages/LandingPage";
+import { FeaturesPage } from "./components/pages/FeaturesPage";
+import { AboutPage } from "./components/pages/AboutPage";
+import { ContactPage } from "./components/pages/ContactPage";
+import { DashboardPage } from "./components/pages/DashboardPage";
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState("home");
-  const [isLoggedIn, setIsLoggedIn] = useState(() => {
-    // Check if user has a token in localStorage
-    if (typeof window !== 'undefined') {
-      const token = localStorage.getItem('token');
-      console.log('[Auth] Initial token check:', token ? 'Token found' : 'No token');
-      return !!token;
-    }
-    return false;
-  });
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
@@ -31,39 +21,17 @@ export default function App() {
     return () => clearTimeout(timer);
   }, []);
 
-  // 20-25 second timer to redirect to login page (only if not logged in)
+  // Custom cursor follower - tracks mouse position
   useEffect(() => {
-    if (isLoggedIn) {
-      console.log('[Auth] User already logged in, skipping login page redirect timer');
-      return;
-    }
-
-    const randomDelay = 20000 + Math.random() * 5000; // 20-25 seconds
-    console.log(`[Auth] Timer started - login page will show in ${(randomDelay / 1000).toFixed(1)}s`);
-    
-    const loginTimer = setTimeout(() => {
-      console.log('[Auth] 20-25 second timer reached, redirecting to login page');
-      window.location.href = '/loginpage/login.html';
-    }, randomDelay);
-
-    return () => clearTimeout(loginTimer);
-  }, [isLoggedIn]);
-
-  // ✅ OPTIMIZED: Throttle mouse tracking for better performance (every 16ms = 60fps)
-  useEffect(() => {
-    let lastUpdate = 0;
-    const handleMouseMove = (e: MouseEvent) => {
-      const now = Date.now();
-      if (now - lastUpdate < 16) return; // Throttle to 60fps
-      lastUpdate = now;
+    const handleMouseMove = (e) => {
       setMousePosition({ x: e.clientX, y: e.clientY });
     };
     
-    window.addEventListener('mousemove', handleMouseMove, { passive: true });
+    window.addEventListener('mousemove', handleMouseMove);
     return () => window.removeEventListener('mousemove', handleMouseMove);
   }, []);
 
-  const handlePageChange = (newPage: string) => {
+  const handlePageChange = (newPage) => {
     if (newPage === currentPage) return;
 
     setIsTransitioning(true);
@@ -73,80 +41,26 @@ export default function App() {
     }, 300);
   };
 
-  // ✅ OPTIMIZED: Loading fallback component for lazy pages
-  const PageLoader = () => (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 via-purple-50 to-cyan-50">
-      <motion.div
-        animate={{ rotate: 360 }}
-        transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-        className="w-12 h-12 border-4 border-blue-200 border-t-blue-600 rounded-full"
-      />
-    </div>
-  );
-
   const renderPage = () => {
-    // If trying to access dashboard without login, redirect to login page
-    if (!isLoggedIn && currentPage === 'dashboard') {
-      console.log('[Auth] Unauthorized dashboard access attempt, redirecting to login page');
-      setCurrentPage('home');
-      window.location.href = '/loginpage/login.html';
-      return (
-        <Suspense fallback={<PageLoader />}>
-          <LandingPage onNavigate={handlePageChange} />
-        </Suspense>
-      );
-    }
-
     switch (currentPage) {
       case "home":
-        return (
-          <Suspense fallback={<PageLoader />}>
-            <LandingPage onNavigate={handlePageChange} />
-          </Suspense>
-        );
+        return <LandingPage onNavigate={handlePageChange} />;
       case "features":
-        return (
-          <Suspense fallback={<PageLoader />}>
-            <FeaturesPage />
-          </Suspense>
-        );
+        return <FeaturesPage />;
       case "about":
-        return (
-          <Suspense fallback={<PageLoader />}>
-            <AboutPage />
-          </Suspense>
-        );
+        return <AboutPage />;
       case "contact":
-        return (
-          <Suspense fallback={<PageLoader />}>
-            <ContactPage />
-          </Suspense>
-        );
+        return <ContactPage />;
       case "dashboard":
-        return isLoggedIn ? (
-          <Suspense fallback={<PageLoader />}>
-            <DashboardPage />
-          </Suspense>
-        ) : (
-          <Suspense fallback={<PageLoader />}>
-            <LandingPage onNavigate={handlePageChange} />
-          </Suspense>
-        );
+        return <DashboardPage />;
       default:
-        return (
-          <Suspense fallback={<PageLoader />}>
-            <LandingPage onNavigate={handlePageChange} />
-          </Suspense>
-        );
+        return <LandingPage onNavigate={handlePageChange} />;
     }
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    console.log('[Auth] User logged out');
-    setIsLoggedIn(false);
-    setCurrentPage('home');
+  const handleLogin = () => {
+    setIsLoggedIn(true);
+    handlePageChange("dashboard");
   };
 
   const pageVariants = {
@@ -353,9 +267,9 @@ export default function App() {
         }}
       />
 
-      {/* Floating Background Elements - OPTIMIZED: Reduced particle count from 8 to 3 */}
+      {/* Floating Background Elements */}
       <div className="fixed inset-0 pointer-events-none -z-5">
-        {Array.from({ length: 3 }).map((_, i) => (
+        {Array.from({ length: 8 }).map((_, i) => (
           <motion.div
             key={i}
             className="absolute w-32 h-32 bg-gradient-to-br from-blue-200/10 to-purple-200/10 rounded-full blur-xl"
@@ -402,26 +316,24 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Enhanced Navbar - Hidden on Dashboard */}
-      {currentPage !== "dashboard" && (
-        <motion.div
-          initial={{ y: -100, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{
-            type: "spring",
-            stiffness: 100,
-            damping: 15,
-            delay: 0.2,
-          }}
-        >
-          <Navbar
-            currentPage={currentPage}
-            onNavigate={handlePageChange}
-            onLogin={handleLogout}
-            isLoggedIn={isLoggedIn}
-          />
-        </motion.div>
-      )}
+      {/* Enhanced Navbar */}
+      <motion.div
+        initial={{ y: -100, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{
+          type: "spring",
+          stiffness: 100,
+          damping: 15,
+          delay: 0.2,
+        }}
+      >
+        <Navbar
+          currentPage={currentPage}
+          onNavigate={handlePageChange}
+          onLogin={handleLogin}
+          isLoggedIn={isLoggedIn}
+        />
+      </motion.div>
 
       {/* Main Content with Enhanced Transitions */}
       <main className="flex-1 relative z-10">
