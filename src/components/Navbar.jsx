@@ -127,8 +127,8 @@ export function Navbar({ currentPage, onNavigate, onLogin, isLoggedIn }) {
           {/* Auth Buttons on the right */}
           {!isLoggedIn && (
             <div className="hidden md:flex items-center space-x-4">
-              <motion.a
-                href="/loginpage/login.html"
+              <motion.button
+                onClick={onLogin}
                 className="relative group bg-gradient-to-r from-blue-500 to-purple-600 text-white px-6 py-2 rounded-full font-medium shadow-lg overflow-hidden hover-slide-button"
                 initial={{ opacity: 0, scale: 0.8 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -143,10 +143,10 @@ export function Navbar({ currentPage, onNavigate, onLogin, isLoggedIn }) {
                 {/* Animated background that slides on hover */}
                 <div className="absolute inset-0 bg-gradient-to-r from-purple-600 to-blue-500 rounded-full translate-x-full group-hover:translate-x-0 transition-transform duration-400 ease-in-out" style={{ zIndex: 0 }} />
                 <span className="relative" style={{ zIndex: 1 }}>Login</span>
-              </motion.a>
+              </motion.button>
 
-              <motion.a
-                href="/loginpage/login.html#register"
+              <motion.button
+                onClick={onLogin}
                 className="relative group bg-white border-2 border-purple-500 text-purple-600 px-6 py-2 rounded-full font-medium shadow-lg overflow-hidden hover-slide-button"
                 initial={{ opacity: 0, scale: 0.8 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -159,7 +159,7 @@ export function Navbar({ currentPage, onNavigate, onLogin, isLoggedIn }) {
                 whileTap={{ scale: 0.95 }}
               >
                 <span className="relative" style={{ zIndex: 1 }}>Sign Up</span>
-              </motion.a>
+              </motion.button>
             </div>
           )}
 
@@ -223,8 +223,11 @@ export function Navbar({ currentPage, onNavigate, onLogin, isLoggedIn }) {
             {/* Mobile Login and Signup Buttons */}
             {!isLoggedIn && (
               <div className="space-y-3 mt-4">
-                <motion.a
-                  href="/loginpage/login.html"
+                <motion.button
+                  onClick={() => {
+                    onLogin();
+                    setIsMenuOpen(false);
+                  }}
                   className="block w-full bg-gradient-to-r from-blue-500 to-purple-600 text-white px-6 py-3 rounded-full font-medium shadow-lg text-center"
                   initial={{ opacity: 0, x: -20 }}
                   animate={{ 
@@ -233,12 +236,14 @@ export function Navbar({ currentPage, onNavigate, onLogin, isLoggedIn }) {
                   }}
                   transition={{ delay: navItems.length * 0.1 }}
                   whileTap={{ scale: 0.98 }}
-                  onClick={() => setIsMenuOpen(false)}
                 >
                   Login to Dashboard
-                </motion.a>
-                <motion.a
-                  href="/loginpage/login.html#register"
+                </motion.button>
+                <motion.button
+                  onClick={() => {
+                    onLogin();
+                    setIsMenuOpen(false);
+                  }}
                   className="block w-full bg-white border-2 border-purple-500 text-purple-600 px-6 py-3 rounded-full font-medium shadow-lg text-center"
                   initial={{ opacity: 0, x: -20 }}
                   animate={{ 
@@ -247,10 +252,9 @@ export function Navbar({ currentPage, onNavigate, onLogin, isLoggedIn }) {
                   }}
                   transition={{ delay: (navItems.length + 1) * 0.1 }}
                   whileTap={{ scale: 0.98 }}
-                  onClick={() => setIsMenuOpen(false)}
                 >
                   Sign Up
-                </motion.a>
+                </motion.button>
               </div>
             )}
           </div>

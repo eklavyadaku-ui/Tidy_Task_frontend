@@ -3,8 +3,6 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from flask_bcrypt import Bcrypt
-import psycopg2
-import psycopg2.extras
 import jwt
 from datetime import datetime, timedelta
 from functools import wraps
@@ -27,20 +25,78 @@ GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
 if GEMINI_API_KEY:
     genai.configure(api_key=GEMINI_API_KEY) 
 
-# --- DATABASE CONNECTION ---
-DB_HOST = os.environ.get('DB_HOST', 'localhost')
-DB_NAME = os.environ.get('DB_NAME', 'Userdatabase')
-DB_USER = os.environ.get('DB_USER', 'postgres')
-DB_PASS = os.environ.get('DB_PASSWORD', 'root')
+# --- MOCK IN-MEMORY DATABASE ---
+# Mock data stores
+mock_users = {}
+mock_tasks = {}
+mock_subtasks = {}
 
-# Function to connect to the database
-def get_db_connection():
-    conn = psycopg2.connect(host=DB_HOST, database=DB_NAME, user=DB_USER, password=DB_PASS)
-    return conn
+# Counters for IDs
+next_user_id = 1
+next_task_id = 1
+next_subtask_id = 1
+
+# Pre-populate with demo user
+demo_password = bcrypt.generate_password_hash('demo123').decode('utf-8')
+mock_users[1] = {
+    'id': 1,
+    'name': 'Demo User',
+    'email': 'demo@tidytask.com',
+    'password_hash': demo_password
+}
+next_user_id = 2
+
+# Pre-populate with demo tasks for demo user
+mock_tasks[1] = {
+    'id': 1,
+    'user_id': 1,
+    'title': 'Complete project documentation',
+    'description': 'Write comprehensive documentation for the TidyTask project',
+    'priority': 'high',
+    'due_date': '2025-12-15',
+    'completed': False,
+    'progress': 30,
+    'created_at': datetime.now()
+}
+mock_tasks[2] = {
+    'id': 2,
+    'user_id': 1,
+    'title': 'Review pull requests',
+    'description': 'Review and merge pending PRs from the team',
+    'priority': 'medium',
+    'due_date': '2025-12-10',
+    'completed': False,
+    'progress': 50,
+    'created_at': datetime.now()
+}
+mock_tasks[3] = {
+    'id': 3,
+    'user_id': 1,
+    'title': 'Team meeting preparation',
+    'description': 'Prepare agenda and materials for weekly sync',
+    'priority': 'low',
+    'due_date': '2025-12-05',
+    'completed': True,
+    'progress': 100,
+    'created_at': datetime.now()
+}
+next_task_id = 4
+
+print("\n" + "="*70)
+print("🚀 MOCK BACKEND - NO DATABASE REQUIRED")
+print("="*70)
+print("\n📝 Demo Login Credentials:")
+print("   📧 Email: demo@tidytask.com")
+print("   🔑 Password: demo123")
+print("\n✅ Pre-loaded Demo Data:")
+print("   • 1 Demo User")
+print("   • 3 Sample Tasks")
+print("="*70 + "\n")
 
 # User Registration 
 @app.route('/api/register', methods=['POST'])
 def register_user():
+    global next_user_id
     data = request.get_json()
     name = data.get('name')
     email = data.get('email')
@@ -49,15 +105,23 @@ def register_user():
     if not name or not email or not password:
         return jsonify({'message': 'Please provide all required fields.'}), 400
 
+    # Check if email already exists
+    for user in mock_users.values():
+        if user['email'] == email:
+            return jsonify({'message': 'Email already exists.'}), 409
+
     hashed_password = bcrypt.generate_password_hash(password).decode('utf-8')
-    conn = None
+    
     try:
-        conn = get_db_connection()
-        cur = conn.cursor()
-        sql = "INSERT INTO users (name, email, password_hash) VALUES (%s, %s, %s) RETURNING id"
-        cur.execute(sql, (name, email, hashed_password))
-        new_user_id = cur.fetchone()[0]
-        conn.commit()
+        new_user_id = next_user_id
+        next_user_id += 1
+        
+        mock_users[new_user_id] = {
+            'id': new_user_id,
+            'name': name,
+            'email': email,
+            'password_hash': hashed_password
+        }
         
         # Generate JWT token
         token = jwt.encode({
@@ -75,15 +139,9 @@ def register_user():
                 'email': email
             }
         }), 201
-    except psycopg2.errors.UniqueViolation:
-        return jsonify({'message': 'Email already exists.'}), 409
     except Exception as e:
-        print(f"Database error: {e}")
+        print(f"Registration error: {e}")
         return jsonify({'message': 'Server error during registration.'}), 500
-    finally:
-        if conn:
-            cur.close()
-            conn.close()
 
 # User Login Route
 @app.route('/api/login', methods=['POST'])
@@ -91,21 +149,27 @@ def login_user():
     data = request.get_json()
     email = data.get('email')
     password = data.get('password')
+    
+    print(f"[LOGIN] Attempt for email: {email}")
+    print(f"[LOGIN] Available users: {list(mock_users.keys())}")
+    print(f"[LOGIN] User emails: {[u['email'] for u in mock_users.values()]}")
 
     if not email or not password:
         return jsonify({'message': 'Please provide email and password.'}), 400
 
-    conn = None
     try:
-        conn = get_db_connection()
-        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
-        sql = "SELECT id, name, email, password_hash FROM users WHERE email = %s"
-        cur.execute(sql, (email,))
-        user = cur.fetchone()
+        # Find user by email
+        user = None
+        for u in mock_users.values():
+            if u['email'] == email:
+                user = u
+                break
 
         if user is None:
+            print(f"[LOGIN] User not found for email: {email}")
             return jsonify({'message': 'Invalid credentials.'}), 401
 
+        print(f"[LOGIN] User found: {user['email']}")
         stored_password_hash = user['password_hash']
         if bcrypt.check_password_hash(stored_password_hash, password):
             # Generate JWT token
@@ -114,6 +178,8 @@ def login_user():
                 'email': user['email'],
                 'exp': datetime.utcnow() + timedelta(days=30)
             }, app.config['SECRET_KEY'], algorithm='HS256')
+            
+            print(f"✅ Login successful: {email}")
             
             return jsonify({
                 'message': 'Login successful!',
@@ -129,10 +195,6 @@ def login_user():
     except Exception as e:
         print(f"Login error: {e}")
         return jsonify({'message': 'Server error during login.'}), 500
-    finally:
-        if conn:
-            cur.close()
-            conn.close()
 
 # --- JWT TOKEN VERIFICATION ---
 def verify_token(f):
@@ -160,55 +222,44 @@ def verify_token(f):
 @app.route('/api/tasks', methods=['GET'])
 @verify_token
 def get_tasks():
-    conn = None
     try:
-        conn = get_db_connection()
-        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
-        sql = """
-            SELECT id, title, description, priority, due_date, completed, progress, created_at 
-            FROM tasks 
-            WHERE user_id = %s 
-            ORDER BY created_at DESC
-        """
-        cur.execute(sql, (request.user_id,))
-        tasks = cur.fetchall()
-        return jsonify([dict(task) for task in tasks]), 200
+        user_tasks = [
+            {
+                **task,
+                'created_at': task['created_at'].isoformat() if isinstance(task['created_at'], datetime) else task['created_at']
+            }
+            for task in mock_tasks.values() 
+            if task['user_id'] == request.user_id
+        ]
+        return jsonify(user_tasks), 200
     except Exception as e:
         print(f"Error fetching tasks: {e}")
         return jsonify({'message': 'Server error'}), 500
-    finally:
-        if conn:
-            cur.close()
-            conn.close()
 
 # Get single task
 @app.route('/api/tasks/<int:task_id>', methods=['GET'])
 @verify_token
 def get_task(task_id):
-    conn = None
     try:
-        conn = get_db_connection()
-        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
-        sql = "SELECT * FROM tasks WHERE id = %s AND user_id = %s"
-        cur.execute(sql, (task_id, request.user_id))
-        task = cur.fetchone()
+        task = mock_tasks.get(task_id)
         
-        if not task:
+        if not task or task['user_id'] != request.user_id:
             return jsonify({'message': 'Task not found'}), 404
         
-        return jsonify(dict(task)), 200
+        task_copy = {
+            **task,
+            'created_at': task['created_at'].isoformat() if isinstance(task['created_at'], datetime) else task['created_at']
+        }
+        return jsonify(task_copy), 200
     except Exception as e:
         print(f"Error fetching task: {e}")
         return jsonify({'message': 'Server error'}), 500
-    finally:
-        if conn:
-            cur.close()
-            conn.close()
 
 # Create task
 @app.route('/api/tasks', methods=['POST'])
 @verify_token
 def create_task():
+    global next_task_id
     data = request.get_json()
     title = data.get('title')
     description = data.get('description', '')
@@ -218,147 +269,108 @@ def create_task():
     if not title:
         return jsonify({'message': 'Title is required'}), 400
     
-    conn = None
     try:
-        conn = get_db_connection()
-        cur = conn.cursor()
-        sql = """
-            INSERT INTO tasks (user_id, title, description, priority, due_date, completed, progress)
-            VALUES (%s, %s, %s, %s, %s, FALSE, 0)
-            RETURNING id, title, description, priority, due_date, completed, progress, created_at
-        """
-        cur.execute(sql, (request.user_id, title, description, priority, due_date))
-        new_task = cur.fetchone()
-        conn.commit()
+        new_task_id = next_task_id
+        next_task_id += 1
+        
+        new_task = {
+            'id': new_task_id,
+            'user_id': request.user_id,
+            'title': title,
+            'description': description,
+            'priority': priority,
+            'due_date': due_date,
+            'completed': False,
+            'progress': 0,
+            'created_at': datetime.now()
+        }
+        
+        mock_tasks[new_task_id] = new_task
         
         return jsonify({
             'message': 'Task created successfully',
             'task': {
-                'id': new_task[0],
-                'title': new_task[1],
-                'description': new_task[2],
-                'priority': new_task[3],
-                'due_date': str(new_task[4]) if new_task[4] else None,
-                'completed': new_task[5],
-                'progress': new_task[6],
-                'created_at': str(new_task[7])
+                'id': new_task['id'],
+                'title': new_task['title'],
+                'description': new_task['description'],
+                'priority': new_task['priority'],
+                'due_date': new_task['due_date'],
+                'completed': new_task['completed'],
+                'progress': new_task['progress'],
+                'created_at': new_task['created_at'].isoformat()
             }
         }), 201
     except Exception as e:
         print(f"Error creating task: {e}")
         return jsonify({'message': 'Server error'}), 500
-    finally:
-        if conn:
-            cur.close()
-            conn.close()
 
 # Update task
 @app.route('/api/tasks/<int:task_id>', methods=['PUT'])
 @verify_token
 def update_task(task_id):
     data = request.get_json()
-    conn = None
     try:
-        conn = get_db_connection()
-        cur = conn.cursor()
+        task = mock_tasks.get(task_id)
         
-        # Check ownership
-        check_sql = "SELECT id FROM tasks WHERE id = %s AND user_id = %s"
-        cur.execute(check_sql, (task_id, request.user_id))
-        if not cur.fetchone():
+        if not task or task['user_id'] != request.user_id:
             return jsonify({'message': 'Task not found or unauthorized'}), 404
         
         # Update fields
-        updates = []
-        params = []
         for field in ['title', 'description', 'priority', 'due_date', 'completed', 'progress']:
             if field in data:
-                updates.append(f"{field} = %s")
-                params.append(data[field])
-        
-        if not updates:
-            return jsonify({'message': 'No fields to update'}), 400
-        
-        params.append(task_id)
-        params.append(request.user_id)
-        
-        update_sql = f"UPDATE tasks SET {', '.join(updates)} WHERE id = %s AND user_id = %s"
-        cur.execute(update_sql, params)
-        conn.commit()
+                task[field] = data[field]
         
         return jsonify({'message': 'Task updated successfully'}), 200
     except Exception as e:
         print(f"Error updating task: {e}")
         return jsonify({'message': 'Server error'}), 500
-    finally:
-        if conn:
-            cur.close()
-            conn.close()
 
 # Delete task
 @app.route('/api/tasks/<int:task_id>', methods=['DELETE'])
 @verify_token
 def delete_task(task_id):
-    conn = None
     try:
-        conn = get_db_connection()
-        cur = conn.cursor()
+        task = mock_tasks.get(task_id)
         
-        sql = "DELETE FROM tasks WHERE id = %s AND user_id = %s"
-        cur.execute(sql, (task_id, request.user_id))
-        
-        if cur.rowcount == 0:
+        if not task or task['user_id'] != request.user_id:
             return jsonify({'message': 'Task not found or unauthorized'}), 404
         
-        conn.commit()
+        del mock_tasks[task_id]
         return jsonify({'message': 'Task deleted successfully'}), 200
     except Exception as e:
         print(f"Error deleting task: {e}")
         return jsonify({'message': 'Server error'}), 500
-    finally:
-        if conn:
-            cur.close()
-            conn.close()
 
 # Get user stats for dashboard
 @app.route('/api/user/stats', methods=['GET'])
 @verify_token
 def get_user_stats():
-    conn = None
     try:
-        conn = get_db_connection()
-        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+        user = mock_users.get(request.user_id)
+        if not user:
+            return jsonify({'message': 'User not found'}), 404
         
-        # Get user info
-        cur.execute("SELECT id, name, email FROM users WHERE id = %s", (request.user_id,))
-        user = cur.fetchone()
-        
-        # Get task stats
-        cur.execute("""
-            SELECT 
-                COUNT(*) as total_tasks,
-                SUM(CASE WHEN completed THEN 1 ELSE 0 END) as completed_tasks,
-                ROUND(100.0 * SUM(CASE WHEN completed THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0)) as completion_rate
-            FROM tasks 
-            WHERE user_id = %s
-        """, (request.user_id,))
-        stats = cur.fetchone()
+        # Calculate task stats
+        user_tasks = [t for t in mock_tasks.values() if t['user_id'] == request.user_id]
+        total_tasks = len(user_tasks)
+        completed_tasks = sum(1 for t in user_tasks if t['completed'])
+        completion_rate = round((completed_tasks / total_tasks * 100) if total_tasks > 0 else 0, 2)
         
         return jsonify({
-            'user': dict(user),
+            'user': {
+                'id': user['id'],
+                'name': user['name'],
+                'email': user['email']
+            },
             'stats': {
-                'total_tasks': stats['total_tasks'] or 0,
-                'completed_tasks': stats['completed_tasks'] or 0,
-                'completion_rate': stats['completion_rate'] or 0
+                'total_tasks': total_tasks,
+                'completed_tasks': completed_tasks,
+                'completion_rate': completion_rate
             }
         }), 200
     except Exception as e:
         print(f"Error fetching stats: {e}")
         return jsonify({'message': 'Server error'}), 500
-    finally:
-        if conn:
-            cur.close()
-            conn.close()
 
 # --- AI TASK BREAKDOWN ENDPOINT ---
 @app.route('/api/tasks/breakdown', methods=['POST'])

@@ -7,6 +7,7 @@ import { FeaturesPage } from "./components/pages/FeaturesPage";
 import { AboutPage } from "./components/pages/AboutPage";
 import { ContactPage } from "./components/pages/ContactPage";
 import { DashboardPage } from "./components/pages/DashboardPage";
+import { LoginModal } from "./components/LoginModal";
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState("home");
@@ -14,6 +15,7 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(true);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
+  const [showLoginModal, setShowLoginModal] = useState(false);
 
   // Initial loading animation
   useEffect(() => {
@@ -59,7 +61,14 @@ export default function App() {
   };
 
   const handleLogin = () => {
+    console.log('[App] Opening login modal');
+    setShowLoginModal(true);
+  };
+
+  const handleLoginSuccess = () => {
+    console.log('[App] Login success, navigating to dashboard');
     setIsLoggedIn(true);
+    setShowLoginModal(false);
     handlePageChange("dashboard");
   };
 
@@ -316,24 +325,26 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Enhanced Navbar */}
-      <motion.div
-        initial={{ y: -100, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{
-          type: "spring",
-          stiffness: 100,
-          damping: 15,
-          delay: 0.2,
-        }}
-      >
-        <Navbar
-          currentPage={currentPage}
-          onNavigate={handlePageChange}
-          onLogin={handleLogin}
-          isLoggedIn={isLoggedIn}
-        />
-      </motion.div>
+      {/* Enhanced Navbar - Hidden on Dashboard */}
+      {currentPage !== 'dashboard' && (
+        <motion.div
+          initial={{ y: -100, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{
+            type: "spring",
+            stiffness: 100,
+            damping: 15,
+            delay: 0.2,
+          }}
+        >
+          <Navbar
+            currentPage={currentPage}
+            onNavigate={handlePageChange}
+            onLogin={handleLogin}
+            isLoggedIn={isLoggedIn}
+          />
+        </motion.div>
+      )}
 
       {/* Main Content with Enhanced Transitions */}
       <main className="flex-1 relative z-10">
@@ -390,6 +401,13 @@ export default function App() {
           ↑
         </motion.span>
       </motion.button>
+
+      {/* Login Modal */}
+      <LoginModal
+        isOpen={showLoginModal}
+        onClose={() => setShowLoginModal(false)}
+        onLoginSuccess={handleLoginSuccess}
+      />
     </motion.div>
   );
 }
